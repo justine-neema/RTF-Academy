@@ -2,6 +2,9 @@ from django.db.models import Avg, Count, Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
+from django.core.cache import cache
+from django.db.models.signals import post_save, post_delete
+from django.dispatch import receiver
 from rest_framework import generics, permissions, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -32,6 +35,17 @@ def _course_base_queryset():
         module_count=Count('modules', distinct=True),
         total_lessons=Count('modules__lessons', distinct=True)
     )
+
+# ==========================================
+# CACHE INVALIDATION SIGNALS
+# ==========================================
+@receiver([post_save, post_delete], sender=Course)
+def clear_course_cache(sender, instance, **kwargs):
+    """
+    Clears the course cache whenever a course is added, modified, or deleted.
+    This ensures the frontend always sees the latest courses immediately.
+    """
+    cache.clear()
 
 # ==========================================
 # STUDENT ROUTES
