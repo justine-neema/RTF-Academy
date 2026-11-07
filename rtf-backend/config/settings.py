@@ -18,6 +18,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # ==============================================================================
 SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-fallback-key-for-dev')
 DEBUG = os.getenv('DEBUG', 'True') == 'True'
+
+# Allow comma-separated hosts from env (e.g., "localhost,rtf-backend.onrender.com")
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 # ==============================================================================
@@ -30,7 +32,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.sites', 
+    'django.contrib.sites',
+    'whitenoise.runserver_nostatic', # Required for WhiteNoise in development
     
     # Third-party apps
     'rest_framework',
@@ -56,16 +59,16 @@ INSTALLED_APPS = [
 # 3. MIDDLEWARE
 # ==============================================================================
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware', # Must be at the top
+    'corsheaders.middleware.CorsMiddleware', 
     'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware', # For serving static files
+    'whitenoise.middleware.WhiteNoiseMiddleware', # <-- Only listed once now
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'allauth.account.middleware.AccountMiddleware', # Required by allauth
+    'allauth.account.middleware.AccountMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -89,11 +92,12 @@ TEMPLATES = [
 # ==============================================================================
 # 4. DATABASE (NEON POSTGRESQL)
 # ==============================================================================
+# When using Neon's connection pooler on Render/Railway, conn_max_age is best set to 0
 DATABASES = {
     'default': dj_database_url.config(
         default=os.getenv('DATABASE_URL'),
-        conn_max_age=600,
-        conn_health_checks=True, # Crucial for Neon
+        conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', 0)), 
+        conn_health_checks=True,
     )
 }
 
@@ -109,7 +113,7 @@ AUTHENTICATION_BACKENDS = [
     'allauth.account.auth_backends.AuthenticationBackend',
 ]
 
-# --- allauth Settings (Modern Syntax) ---
+# --- allauth Settings ---
 ACCOUNT_LOGIN_METHODS = {'email'}
 ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
@@ -167,13 +171,12 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # ==============================================================================
-# 6. CORS (FRONTEND INTEGRATION)
+# 6. CORS & CSRF (FRONTEND INTEGRATION)
 # ==============================================================================
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:3000",
-]
+# Use env var for production (e.g., "https://rtf-frontend.vercel.app,http://localhost:5173")
+CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',')
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+
 CORS_ALLOW_HEADERS = [
     "accept", "accept-encoding", "authorization", "content-type", "dnt",
     "origin", "user-agent", "x-csrftoken", "x-requested-with",
@@ -193,6 +196,12 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Security Headers for Proxy (Render/Railway)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# SECURE_SSL_REDIRECT = True # Uncomment this if you want to force HTTPS
+# SESSION_COOKIE_SECURE = True # Uncomment if using session auth
+# CSRF_COOKIE_SECURE = True # Uncomment if using session auth
+
 # Logging
 LOGGING = {
     'version': 1,
@@ -208,13 +217,18 @@ LOGGING = {
 # ==============================================================================
 # 8. CACHING (REDIS)
 # ==============================================================================
+# Use env var for production (Render/Railway provide a Redis URL automatically)
+REDIS_URL = os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/1')
+
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": "redis://127.0.0.1:6379/1",
+        "LOCATION": REDIS_URL,
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            "IGNORE_EXCEPTIONS": True, # Prevents crash if Redis goes down
+            "IGNORE_EXCEPTIONS": True, 
+            # If your production Redis requires SSL (rediss://), you may need this:
+            "SSL_CERT_REQS": None if REDIS_URL.startswith('rediss://') else None,
         },
         "KEY_PREFIX": "rtf"
     }
