@@ -1,4 +1,4 @@
-from django.db.models import Avg, Count, Prefetch, Q
+from django.db.models import Avg, Count, Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
@@ -13,7 +13,7 @@ from apps.users.permissions import IsAdminRole
 from apps.quizzes.models import Question, Quiz
 from apps.users.models import UserProfile
 
-from .utils import get_locked_modules
+from .utils import get_locked_modules, calculate_progress
 from .models import Course, Lesson, Module
 from .serializers import (
     AdminCourseDetailSerializer, AdminLessonSerializer, AdminModuleSerializer,
@@ -25,7 +25,6 @@ from .serializers import (
 def _is_admin(user):
     return bool(user and user.is_authenticated and getattr(user, 'role', None) == 'Admin')
 
-# Optimized base queryset with Annotations
 def _course_base_queryset():
     return Course.objects.prefetch_related(
         Prefetch('modules', queryset=Module.objects.prefetch_related('lessons').order_by('sequence_order'))
@@ -48,7 +47,6 @@ class CourseListView(generics.ListAPIView):
             total_lessons=Count('modules__lessons', distinct=True)
         ).order_by('-created_at')
 
-    # Cache this endpoint for 15 minutes (900 seconds)
     @method_decorator(cache_page(60 * 15))
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
@@ -67,12 +65,18 @@ class CourseDetailView(generics.RetrieveAPIView):
         except Exception:
             return context
 
+        # Calculate enrollment, progress, and locks exactly once here
         if request and request.user.is_authenticated:
-            if Enrollment.objects.filter(student=request.user, course=course).exists():
+            enrollment = Enrollment.objects.filter(student=request.user, course=course).first()
+            if enrollment:
+                context['is_enrolled'] = True
                 context['locked_modules'] = get_locked_modules(request.user, course)
+                context['progress_percentage'] = calculate_progress(request.user, course)
                 return context
 
+        context['is_enrolled'] = False
         context['locked_modules'] = set(course.modules.values_list('id', flat=True))
+        context['progress_percentage'] = 0
         return context
 
 class StudentLessonDetailView(APIView):
@@ -162,7 +166,6 @@ class AdminCoursePublishView(APIView):
 class AdminStatsView(APIView):
     permission_classes = [IsAuthenticated, IsAdminRole]
 
-    # Cache Admin Stats for 5 minutes
     @method_decorator(cache_page(60 * 5))
     def get(self, request):
         return Response({

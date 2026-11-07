@@ -15,11 +15,11 @@ export default function CourseDetailPage() {
   const [enrolling, setEnrolling] = useState(false)
   const [error, setError] = useState('')
 
-  // React Query caches the course data instantly
   const { data: course, isLoading } = useQuery({
     queryKey: ['course', id],
     queryFn: () => api.getCourse(id),
     enabled: !!id,
+    staleTime: 1000 * 60 * 5, // Cache for 5 minutes
   })
 
   async function handleEnroll() {
@@ -29,7 +29,6 @@ export default function CourseDetailPage() {
     
     try {
       await enroll(id)
-      // Tell React Query to refresh the course so the modules unlock
       queryClient.invalidateQueries({ queryKey: ['course', id] })
       queryClient.invalidateQueries({ queryKey: ['enrollments'] })
       
@@ -46,7 +45,7 @@ export default function CourseDetailPage() {
   if (!course) return null
 
   const totalLessons = course.modules?.reduce((sum, m) => sum + (m.lessons?.length || 0), 0) || 0
-  const enrolled = isEnrolled(id)
+  const enrolled = isEnrolled(id) || course.is_enrolled // Use backend truth if context is lagging
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">

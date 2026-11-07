@@ -55,19 +55,23 @@ export default function CoursePage() {
   const [completing, setCompleting] = useState(false)
   const [error, setError] = useState('')
 
+  // Fetch course
   const { data: course, isLoading: courseLoading } = useQuery({
     queryKey: ['course', courseId],
     queryFn: () => api.getCourse(courseId),
     enabled: !!courseId,
+    staleTime: 1000 * 60 * 5,
   })
 
+  // Fetch progress in parallel (doesn't wait for isEnrolled)
   const { data: progress, isLoading: progressLoading } = useQuery({
     queryKey: ['progress', courseId],
     queryFn: () => api.getCourseProgress(courseId).catch(() => null),
-    enabled: !!courseId && isEnrolled(courseId),
+    enabled: !!courseId,
+    staleTime: 1000 * 60 * 5,
   })
 
-  const loading = courseLoading || (isEnrolled(courseId) && progressLoading)
+  const loading = courseLoading || (progressLoading && !progress?.completed_lesson_ids)
 
   useTabVisibility(useCallback(() => {
     if (videoRef.current) videoRef.current.pause()
@@ -113,12 +117,12 @@ export default function CoursePage() {
     if (!currentLesson || completing || currentLesson.moduleLocked) return
     setCompleting(true)
 
-    // 1. OPTIMISTIC UPDATE: Instantly update React Query cache before API finishes
+    // Optimistic UI Update
     queryClient.setQueryData(['progress', courseId], (oldData) => {
       if (!oldData) return oldData;
       return {
         ...oldData,
-        progress_percentage: Math.min(100, (oldData.progress_percentage || 0) + 10), // Rough estimate for UI
+        progress_percentage: Math.min(100, (oldData.progress_percentage || 0) + 10),
         completed_lesson_ids: [...(oldData.completed_lesson_ids || []), currentLesson.id]
       }
     })
@@ -126,7 +130,6 @@ export default function CoursePage() {
     try {
       const result = await completeLesson(currentLesson.id)
       
-      // 2. Update with exact backend data
       queryClient.setQueryData(['progress', courseId], (oldData) => {
         if (!oldData) return oldData;
         return {
@@ -148,7 +151,6 @@ export default function CoursePage() {
       }
     } catch (e) {
       setError(e.message || 'Could not save progress.')
-      // Revert cache on failure
       queryClient.invalidateQueries({ queryKey: ['progress', courseId] })
     }
     setCompleting(false)
@@ -157,7 +159,9 @@ export default function CoursePage() {
   if (loading) return <div className="flex items-center justify-center h-64"><p className="text-gray-400 text-sm">Loading course...</p></div>
   if (error) return <p className="text-center py-16 text-red-500 text-sm">{error}</p>
   if (!course) return null
-  if (!isEnrolled(courseId)) {
+  
+  // Use backend truth or context truth for enrollment check
+  if (!isEnrolled(courseId) && !course.is_enrolled) {
     return (
       <div className="max-w-sm mx-auto px-4 py-16 text-center">
         <p className="text-gray-500 mb-4">You are not enrolled in this course.</p>

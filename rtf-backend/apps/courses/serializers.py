@@ -1,7 +1,5 @@
 from rest_framework import serializers
 from .models import Course, Module, Lesson
-from apps.progress.models import Enrollment
-from .utils import calculate_progress
 
 # ==========================================
 # STUDENT SERIALIZERS
@@ -29,7 +27,7 @@ class StudentLessonSerializer(serializers.ModelSerializer):
 class StudentModuleSerializer(serializers.ModelSerializer):
     is_locked = serializers.SerializerMethodField()
     lessons = serializers.SerializerMethodField()
-    lesson_count = serializers.IntegerField(source='lessons.count', read_only=True) # Optimized
+    lesson_count = serializers.IntegerField(source='lessons.count', read_only=True)
 
     class Meta:
         model = Module
@@ -41,7 +39,7 @@ class StudentModuleSerializer(serializers.ModelSerializer):
 
     def get_lessons(self, obj):
         locked_modules = self.context.get('locked_modules', set())
-        lessons = obj.lessons.all() # Already prefetched in view
+        lessons = obj.lessons.all() 
         return StudentLessonSerializer(
             lessons, many=True, context={'locked_modules': locked_modules}
         ).data
@@ -49,8 +47,8 @@ class StudentModuleSerializer(serializers.ModelSerializer):
 
 class StudentCourseDetailSerializer(serializers.ModelSerializer):
     modules = serializers.SerializerMethodField()
-    total_lessons = serializers.IntegerField(read_only=True) # Optimized
-    module_count = serializers.IntegerField(read_only=True) # Optimized
+    total_lessons = serializers.IntegerField(read_only=True)
+    module_count = serializers.IntegerField(read_only=True)
     is_enrolled = serializers.SerializerMethodField()
     progress_percentage = serializers.SerializerMethodField()
 
@@ -64,30 +62,21 @@ class StudentCourseDetailSerializer(serializers.ModelSerializer):
 
     def get_modules(self, obj):
         return StudentModuleSerializer(
-            obj.modules.all(), # Already prefetched in view
+            obj.modules.all(),
             many=True,
             context=self.context
         ).data
 
     def get_is_enrolled(self, obj):
-        request = self.context.get('request')
-        if not request or not request.user.is_authenticated:
-            return False
-        # Using .exists() is fast and prevents fetching full objects
-        return Enrollment.objects.filter(student=request.user, course=obj).exists()
+        return self.context.get('is_enrolled', False)
 
     def get_progress_percentage(self, obj):
-        request = self.context.get('request')
-        if not request or not request.user.is_authenticated:
-            return 0
-        if not Enrollment.objects.filter(student=request.user, course=obj).exists():
-            return 0
-        return calculate_progress(request.user, obj)
+        return self.context.get('progress_percentage', 0)
 
 
 class CourseListSerializer(serializers.ModelSerializer):
-    total_lessons = serializers.IntegerField(read_only=True) # Optimized
-    module_count = serializers.IntegerField(read_only=True) # Optimized
+    total_lessons = serializers.IntegerField(read_only=True)
+    module_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Course
@@ -95,7 +84,6 @@ class CourseListSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'thumbnail_url', 'is_published',
             'created_at', 'updated_at', 'total_lessons', 'module_count',
         ]
-
 
 # ==========================================
 # ADMIN SERIALIZERS
