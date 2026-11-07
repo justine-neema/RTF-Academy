@@ -1,33 +1,26 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '../services/api.js'
 import logo from '../assets/logo.png'
 
 export default function CertificateVerifyPage() {
   const { code } = useParams()
-  const [result, setResult]   = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError]     = useState('')
 
-  useEffect(() => {
-    async function verify() {
+  const { data: result, isLoading, error } = useQuery({
+    queryKey: ['verify', code],
+    queryFn: async () => {
       try {
-        const data = await api.verifyCertificate(code)
-        setResult(data)
+        return await api.verifyCertificate(code)
       } catch (e) {
-        if (e.status === 404) {
-          setResult({ valid: false })
-        } else {
-          setError(e.message || 'Verification failed.')
-        }
+        if (e.status === 404) return { valid: false }
+        throw new Error(e.message || 'Verification failed.')
       }
-      setLoading(false)
-    }
-    verify()
-  }, [code])
+    },
+    enabled: !!code,
+  })
 
-  if (loading) return <p className="text-center py-16 text-gray-400">Verifying certificate…</p>
-  if (error)   return <p className="text-center py-16 text-red-500">{error}</p>
+  if (isLoading) return <p className="text-center py-16 text-gray-400">Verifying certificate…</p>
+  if (error) return <p className="text-center py-16 text-red-500">{error.message}</p>
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4 py-12">

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api.js'
-import { useProgress } from '../../context/ProgressContext.jsx'
 import QuizIntegrityWrapper from '../../components/assessment/QuizIntegrityWrapper.jsx'
 import QuizTimer from '../../components/assessment/QuizTimer.jsx'
 import Button from '../../components/common/Button.jsx'
@@ -19,7 +18,6 @@ function useCopyInjection() {
 
 export default function AssessmentPage() {
   const { id: courseId, moduleId } = useParams()
-  const { refreshEnrollments } = useProgress()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const handleCopy = useCopyInjection()
@@ -43,24 +41,32 @@ export default function AssessmentPage() {
   async function handleSubmit(flagged) {
     if (!quiz || submitting) return
     setSubmitting(true)
+    setError('')
+    
     try {
       const payload = {
         answers: Object.entries(answers).map(([question_id, choice_id]) => ({ question_id, choice_id })),
       }
+      
       const data = await api.submitQuiz(quiz.id, payload)
+      
       setResult({ ...data, flagged })
       setSubmitted(true)
-      await refreshEnrollments()
+
+      // Update React Query cache instantly in the background
+      queryClient.invalidateQueries({ queryKey: ['enrollments'] })
       queryClient.invalidateQueries({ queryKey: ['progress', courseId] })
       queryClient.invalidateQueries({ queryKey: ['course', courseId] })
+      
     } catch (e) {
       setError(e.message || 'Submission failed.')
+    } finally {
+      setSubmitting(false)
     }
-    setSubmitting(false)
   }
 
   if (isLoading) return <p className="text-center py-16 text-gray-400">Loading quiz...</p>
-  if (error) return <p className="text-center py-16 text-red-500">{error}</p>
+  if (error && !submitted) return <p className="text-center py-16 text-red-500">{error}</p>
   if (!quiz) return null
 
   const answeredAll = quiz.questions.every(q => answers[q.id])

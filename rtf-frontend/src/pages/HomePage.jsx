@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '../services/api.js'
-import { useAuth } from '../context/AuthContext.jsx'
 
-// Verified educational images without human faces
 const FALLBACK_IMAGES = [
   'https://images.unsplash.com/photo-1554415707-6e8cfc93fe23?auto=format&fit=crop&w=600&q=80',
   'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=600&q=80',
@@ -12,21 +10,13 @@ const FALLBACK_IMAGES = [
 ]
 
 export default function HomePage() {
-  const { getToken } = useAuth()
-  const [courses, setCourses] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { data: allCourses = [], isLoading } = useQuery({
+    queryKey: ['courses'],
+    queryFn: () => api.listCourses(),
+  })
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const token = await getToken()
-        const data = await api.listCourses(token)
-        setCourses(Array.isArray(data) ? data.slice(0, 3) : [])
-      } catch { setCourses([]) }
-      setLoading(false)
-    }
-    load()
-  }, [getToken])
+  // Take only the first 3 courses for the featured section
+  const courses = allCourses.slice(0, 3)
 
   return (
     <div>
@@ -47,7 +37,7 @@ export default function HomePage() {
       <section className="max-w-6xl mx-auto px-4 py-12">
         <h2 className="text-xl font-bold text-navy mb-1">Featured Courses</h2>
         <p className="text-gray-500 text-sm mb-6">Free structured courses designed for refugee youth.</p>
-        {loading ? (
+        {isLoading ? (
           <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-5">
             {[1,2,3].map(i => <div key={i} className="h-48 bg-gray-100 rounded-lg animate-pulse" />)}
           </div>
@@ -55,26 +45,19 @@ export default function HomePage() {
           <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-5">
             {courses.map((course, index) => (
               <div key={course.id} className="border border-gold rounded-lg overflow-hidden shadow-card bg-white">
-
                 <img
                   src={course.thumbnail_url || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]}
                   alt={course.title}
                   className="h-36 w-full object-cover"
-                  // Force fallback if primary URL breaks
                   onError={(e) => {
                     e.currentTarget.onerror = null
                     e.currentTarget.src = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
                   }}
                 />
-
                 <div className="p-4">
                   <p className="font-semibold text-navy">{course.title}</p>
-                  <p className="text-xs text-gray-500 mb-3">
-                    {course.module_count || 0} modules · {course.total_lessons || 0} lessons
-                  </p>
-                  <Link to={`/courses/${course.id}`} className="inline-block bg-gold text-white text-xs font-semibold px-4 py-2 rounded-md">
-                    Enroll Now
-                  </Link>
+                  <p className="text-xs text-gray-500 mb-3">{course.module_count || 0} modules · {course.total_lessons || 0} lessons</p>
+                  <Link to={`/courses/${course.id}`} className="inline-block bg-gold text-white text-xs font-semibold px-4 py-2 rounded-md">Enroll Now</Link>
                 </div>
               </div>
             ))}
