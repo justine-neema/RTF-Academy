@@ -49,9 +49,7 @@ export function ProgressProvider({ children }) {
   }
 
   async function enroll(courseId) {
-    // 1. Call the API
     const data = await api.enroll(courseId)
-    // 2. Refresh state so isEnrolled() becomes true
     await refreshEnrollments() 
     return data
   }
@@ -65,8 +63,10 @@ export function ProgressProvider({ children }) {
   }
 
   async function completeLesson(lessonId) {
+    // We call the API, but we DO NOT await refreshEnrollments here.
+    // The React Query cache will update instantly in CoursePage.
     const data = await api.completeLesson(lessonId)
-    await refreshEnrollments()
+    refreshEnrollments() // Fire and forget background update
     return data 
   }
 

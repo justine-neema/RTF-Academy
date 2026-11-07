@@ -51,7 +51,7 @@ export default function CoursePage() {
 
   const [currentLessonId, setLesson] = useState(null)
   const [expandedModules, setExpanded] = useState({})
-  const [sidebarOpen, setSidebar] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [completing, setCompleting] = useState(false)
   const [error, setError] = useState('')
 
@@ -112,21 +112,44 @@ export default function CoursePage() {
   async function handleMarkComplete() {
     if (!currentLesson || completing || currentLesson.moduleLocked) return
     setCompleting(true)
+
+    // 1. OPTIMISTIC UPDATE: Instantly update React Query cache before API finishes
+    queryClient.setQueryData(['progress', courseId], (oldData) => {
+      if (!oldData) return oldData;
+      return {
+        ...oldData,
+        progress_percentage: Math.min(100, (oldData.progress_percentage || 0) + 10), // Rough estimate for UI
+        completed_lesson_ids: [...(oldData.completed_lesson_ids || []), currentLesson.id]
+      }
+    })
+
     try {
       const result = await completeLesson(currentLesson.id)
-      // Instantly refresh the cache
-      queryClient.invalidateQueries({ queryKey: ['progress', courseId] })
-      queryClient.invalidateQueries({ queryKey: ['course', courseId] })
+      
+      // 2. Update with exact backend data
+      queryClient.setQueryData(['progress', courseId], (oldData) => {
+        if (!oldData) return oldData;
+        return {
+          ...oldData,
+          progress_percentage: result.progress_percentage,
+          is_completed: result.course_completed,
+          completed_lesson_ids: [...(oldData.completed_lesson_ids || []), currentLesson.id]
+        }
+      })
 
       if (result?.course_completed) {
+        queryClient.invalidateQueries({ queryKey: ['enrollments'] })
         navigate(`/course-complete/${courseId}`)
         return
       }
+      
       if (nextLesson && !nextLesson.moduleLocked) {
         setLesson(nextLesson.id)
       }
     } catch (e) {
       setError(e.message || 'Could not save progress.')
+      // Revert cache on failure
+      queryClient.invalidateQueries({ queryKey: ['progress', courseId] })
     }
     setCompleting(false)
   }
@@ -146,7 +169,7 @@ export default function CoursePage() {
   return (
     <div className="flex flex-col h-[calc(100vh-180px)] md:h-[calc(100vh-144px)] min-h-[500px] bg-gray-50 rounded-xl overflow-hidden border border-gray-200 shadow-sm w-full">
       <div className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3 shrink-0 z-20">
-        <button onClick={() => setSidebar(o => !o)} className="p-1.5 rounded hover:bg-gray-100 text-gray-500 shrink-0">
+        <button onClick={() => setSidebarOpen(o => !o)} className="p-1.5 rounded hover:bg-gray-100 text-gray-500 shrink-0">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
         </button>
         <Link to="/dashboard" className="text-xs text-gray-400 hover:text-navy shrink-0">← Dashboard</Link>

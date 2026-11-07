@@ -1,7 +1,7 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 import jwt
 
 from .models import UserProfile
@@ -16,23 +16,17 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = [permissions.AllowAny]
     serializer_class = RegisterSerializer
 
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Inject user data directly into the JWT response, requiring zero extra DB queries."""
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        # self.user is already loaded by SimpleJWT
+        data['user'] = UserProfileSerializer(self.user).data
+        return data
+
 class CustomLoginView(TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
-
-    def post(self, request, *args, **kwargs):
-        # 1. Let SimpleJWT generate the tokens
-        response = super().post(request, *args, **kwargs)
-        
-        # 2. If login was successful, inject the user data into the response
-        if response.status_code == 200:
-            email = request.data.get('email')
-            try:
-                user = UserProfile.objects.get(email=email)
-                response.data['user'] = UserProfileSerializer(user).data
-            except UserProfile.DoesNotExist:
-                pass
-                
-        return response
+    serializer_class = CustomTokenObtainPairSerializer
 
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = UserProfileSerializer
@@ -46,10 +40,6 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
 # ==========================================
 
 class GoogleLogin(generics.CreateAPIView):
-    """
-    POST /api/users/auth/google/
-    Manually decodes the Google token, creates the user, and returns JWT tokens.
-    """
     permission_classes = [permissions.AllowAny]
 
     def post(self, request, *args, **kwargs):
@@ -58,7 +48,6 @@ class GoogleLogin(generics.CreateAPIView):
             return Response({"error": "No token provided"}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            # Decode the Google ID token
             decoded_token = jwt.decode(token, options={"verify_signature": False}, algorithms=["RS256"])
             email = decoded_token.get('email')
             full_name = decoded_token.get('name', email.split('@')[0] if email else 'Learner')
@@ -66,22 +55,16 @@ class GoogleLogin(generics.CreateAPIView):
             if not email:
                 return Response({"error": "No email found in token"}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Get or create the user
             user, created = UserProfile.objects.get_or_create(
                 email=email,
-                defaults={
-                    'full_name': full_name,
-                    'role': 'Student',
-                    'is_active': True
-                }
+                defaults={'full_name': full_name, 'role': 'Student', 'is_active': True}
             )
 
-            # If the user exists but has no full_name, update it
             if not created and not user.full_name:
                 user.full_name = full_name
                 user.save()
 
-            # Generate JWT tokens
+            from rest_framework_simplejwt.tokens import RefreshToken
             refresh = RefreshToken.for_user(user)
 
             return Response({
