@@ -13,7 +13,6 @@ export function AuthProvider({ children }) {
       const token = localStorage.getItem('access_token')
       if (token) {
         try {
-          // This is the only place we fetch /me/ now (on page refresh)
           const profile = await api.me()
           setUser(profile)
         } catch (err) {
@@ -31,8 +30,6 @@ export function AuthProvider({ children }) {
     const data = await api.login(email, password)
     localStorage.setItem('access_token', data.access)
     localStorage.setItem('refresh_token', data.refresh)
-    
-    // INSTANT: Use the user object returned directly from the login endpoint
     setUser(data.user)
     return data.user
   }
@@ -43,15 +40,18 @@ export function AuthProvider({ children }) {
   }
 
   async function loginWithGoogle(googleToken) {
-    // googleToken here is the credentialResponse.credential
     const data = await api.googleLogin(googleToken)
-    
     localStorage.setItem('access_token', data.access)
     localStorage.setItem('refresh_token', data.refresh)
-    
-    // INSTANT: Use the user object returned directly from the Google endpoint
     setUser(data.user)
     return data.user
+  }
+
+  // NEW: Update Profile
+  async function updateProfile(data) {
+    const updatedUser = await api.updateProfile(data)
+    setUser(updatedUser)
+    return updatedUser
   }
 
   async function resetPassword(email) {
@@ -66,7 +66,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, register, login, loginWithGoogle, logout, resetPassword }}>
+    <AuthContext.Provider value={{ user, loading, register, login, loginWithGoogle, updateProfile, logout, resetPassword }}>
       {!loading && children}
     </AuthContext.Provider>
   )

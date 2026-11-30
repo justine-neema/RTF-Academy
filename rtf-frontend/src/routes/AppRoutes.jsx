@@ -1,10 +1,7 @@
-
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 
-// NEW Master Layout
 import Layout from '../components/layout/Layout.jsx'
-import Footer from '../components/layout/Footer.jsx'
 import ProtectedRoute from '../components/layout/ProtectedRoute.jsx'
 
 // Public pages
@@ -23,6 +20,7 @@ import AssessmentPage        from '../pages/student/AssessmentPage.jsx'
 import CertificatesPage      from '../pages/student/CertificatesPage.jsx'
 import CourseCompletePage    from '../pages/student/CourseCompletePage.jsx'
 import EnrollmentSuccessPage from '../pages/student/EnrollmentSuccessPage.jsx'
+import ProfilePage           from '../pages/student/ProfilePage.jsx'
 
 // Admin pages
 import AdminDashboard        from '../pages/admin/AdminDashboard.jsx'
@@ -41,13 +39,12 @@ export default function AppRoutes() {
     )
   }
 
-  // We wrap everything in our new master Layout once!
   return (
     <Layout>
       <Routes>
         {/* ── Public ─────────────────────────────────────────────────── */}
-        {/* We keep the Footer ONLY on the home page so it doesn't clash with the app views */}
-        <Route path="/" element={<><HomePage /><Footer /></>} />
+        {/* Footer is handled globally in Layout for public pages */}
+        <Route path="/" element={<HomePage />} />
 
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -55,12 +52,14 @@ export default function AppRoutes() {
         <Route path="/courses" element={<CourseCatalogPage />} />
         <Route path="/courses/:id" element={<CourseDetailPage />} />
 
-        {/* ── Public certificate verification (no login required) ─────── */}
         <Route path="/verify/:code" element={<CertificateVerifyPage />} />
 
         {/* ── Student (login required) ────────────────────────────────── */}
         <Route path="/dashboard" element={
           <ProtectedRoute><StudentDashboard /></ProtectedRoute>
+        } />
+        <Route path="/profile" element={
+          <ProtectedRoute><ProfilePage /></ProtectedRoute>
         } />
         <Route path="/learn/:id" element={
           <ProtectedRoute><CoursePage /></ProtectedRoute>
@@ -78,7 +77,7 @@ export default function AppRoutes() {
           <ProtectedRoute><EnrollmentSuccessPage /></ProtectedRoute>
         } />
 
-        {/* ── Admin (login + admin role required) ─────────────────────── */}
+        {/* ── Admin ───────────────────────────────────────────────────── */}
         <Route path="/admin" element={
           <ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>
         } />

@@ -1,6 +1,3 @@
-// RTF Academy API client
-// All URLs are relative to VITE_API_BASE_URL defined in .env
-
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
 
 export class ApiError extends Error {
