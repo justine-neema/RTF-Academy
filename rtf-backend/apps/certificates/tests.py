@@ -48,3 +48,23 @@ class CertificateTests(APITestCase):
         self.client.force_authenticate(self.student)
         pending = self.client.get(url)
         self.assertEqual(pending.status_code, 503)
+
+    def test_public_verification_accepts_valid_code(self):
+        certificate, _ = generate_certificate(self.student, self.course)
+        url = reverse('certificate-verify', kwargs={'code': certificate.verification_code})
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['valid'])
+        self.assertEqual(response.data['student_name'], self.student.full_name)
+        self.assertEqual(response.data['course_title'], self.course.title)
+        self.assertEqual(response.data['verification_code'], certificate.verification_code)
+
+    def test_public_verification_rejects_invalid_code(self):
+        response = self.client.get(
+            reverse('certificate-verify', kwargs={'code': 'RTF-INVALID-CODE'})
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.data['valid'])

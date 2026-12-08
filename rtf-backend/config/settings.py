@@ -7,6 +7,7 @@ import sys
 import dj_database_url
 from dotenv import load_dotenv
 from datetime import timedelta
+from django.core.exceptions import ImproperlyConfigured
 
 # Load .env variables
 load_dotenv()
@@ -17,8 +18,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # ==============================================================================
 # 1. CORE SETTINGS
 # ==============================================================================
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-fallback-key-for-dev')
-DEBUG = os.getenv('DEBUG', 'True') == 'True'
+SECRET_KEY = os.getenv('SECRET_KEY')
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('1', 'true', 'yes')
+
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = 'django-insecure-fallback-key-for-dev'
+    else:
+        raise ImproperlyConfigured(
+            'SECRET_KEY must be set when DEBUG=False or in production.'
+        )
 
 # Allow comma-separated hosts from env (e.g., "localhost,rtf-backend.onrender.com")
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
