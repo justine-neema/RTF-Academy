@@ -3,6 +3,7 @@ Django settings for config project.
 """
 from pathlib import Path
 import os
+import sys
 import dj_database_url
 from dotenv import load_dotenv
 from datetime import timedelta
@@ -94,10 +95,17 @@ TEMPLATES = [
 # ==============================================================================
 # When using Neon's connection pooler on Render/Railway, conn_max_age is best set to 0
 DATABASES = {
-    'default': dj_database_url.config(
-        default=os.getenv('DATABASE_URL'),
-        conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', 0)), 
-        conn_health_checks=True,
+    'default': (
+        dj_database_url.config(
+            default=os.getenv('DATABASE_URL'),
+            conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', 0)),
+            conn_health_checks=True,
+        )
+        if 'test' not in sys.argv
+        else {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+        }
     )
 }
 

@@ -60,7 +60,7 @@ export const api = {
   // ── Quizzes ──────────────────────────────────────────────────────────────
   getModuleQuiz: (moduleId)        => request(`/assessments/module/${moduleId}/`),
   submitQuiz:    (quizId, payload) => request(`/assessments/${quizId}/submit/`, { method: 'POST', body: payload }),
-  getQuizResult: (quizId)          => request(`/assessments/${quizId}/result`),
+  getQuizResult: (quizId)          => request(`/assessments/${quizId}/result/`),
 
   // ── Certificates ─────────────────────────────────────────────────────────
   myCertificates:      ()      => request('/certificates/my/'),

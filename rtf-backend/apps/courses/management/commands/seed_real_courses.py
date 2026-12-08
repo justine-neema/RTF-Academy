@@ -3,6 +3,7 @@ import os
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.db import transaction
 
 from apps.courses.models import Course, Module, Lesson
 from apps.quizzes.models import AnswerChoice, Question, Quiz
@@ -24,6 +25,7 @@ class Command(BaseCommand):
             help="Delete and recreate courses that already exist instead of skipping them.",
         )
 
+    @transaction.atomic
     def handle(self, *args, **options):
         # ── Locate JSON file ──────────────────────────────────────────────────
         json_path = options["json"] or os.path.join(
@@ -46,13 +48,13 @@ class Command(BaseCommand):
         courses_data = data.get("courses", [])
         self.stdout.write(f"Found {len(courses_data)} course(s) to import.\n")
 
-        created_courses   = 0
-        skipped_courses   = 0
-        total_modules     = 0
-        total_lessons     = 0
-        total_quizzes     = 0
-        total_questions   = 0
-        total_choices     = 0
+        created_courses = 0
+        skipped_courses = 0
+        total_modules = 0
+        total_lessons = 0
+        total_quizzes = 0
+        total_questions = 0
+        total_choices = 0
 
         for course_data in courses_data:
             title = course_data["title"]
@@ -125,10 +127,10 @@ class Command(BaseCommand):
                             )
                             total_choices += 1
 
+                question_count = len(quiz_data.get("questions", [])) if quiz_data else 0
                 self.stdout.write(
                     f"    ↳ Module: {module.title} "
-                    f"({len(mod_data.get('lessons', []))} lesson(s), "
-                    f"{len(quiz_data.get('questions', [])) if quiz_data else 0} question(s))"
+                    f"({len(mod_data.get('lessons', []))} lesson(s), {question_count} question(s))"
                 )
 
         # ── Summary ──────────────────────────────────────────────────────────
